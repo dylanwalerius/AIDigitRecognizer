@@ -1,5 +1,4 @@
 import numpy as np
-import matplotlib.pyplot as plt
 from sklearn.datasets import fetch_openml
 
 def sigmoid(z):
@@ -45,7 +44,6 @@ def backward(x, Y, a1, a2, a3):
 
 # out and Y are both (images, 10)
 def loss(out, Y):
-    # subtract
     # subtract the output from the correct values and square it
     squaredDifferences = (out - Y) **2
     row_sums = np.sum(squaredDifferences, axis = 1)
@@ -62,6 +60,11 @@ y = y.astype(int) # correct answers load as text so this converts to an int
 X_train, y_train = X[:60000], y[:60000] # use images 0-59,999 to train
 X_test, y_test = X[60000:], y[60000:] # use images 60000-70000 to test
 
+# Y_train is one-hot, y_train is the value
+# eye(10) creates a 10x10 grid with 1s on the diagonals. the [y_train] takes the value in it (0-9), looks up that row, and assigns that row to Y_train
+# rows correspond to images
+Y_train = np.eye(10)[y_train]
+
 rng = np.random.default_rng(0)
 
 # first layer of neurons. w1 is a matrix of 784 rows and 16 columns. the rows represent the weights and 16 represents the number of neurons in the layer
@@ -77,37 +80,28 @@ b2 = np.zeros(16)
 W3 = rng.standard_normal((16, 10)) / np.sqrt(16)
 b3 = np.zeros(10)
 
-# Y_train is one-hot, y_train is the value
-# eye(10) creates a 10x10 grid with 1s on the diagonals. the [y_train] takes the value in it (0-9), looks up that row, and assigns that row to Y_train
-# rows correspond to images
-Y_train = np.eye(10)[y_train]
+learning_rate = 1.0
+batch_size = 64
+epochs = 10
 
-# loss: training images vs training answers
-a1, a2, a3 = forward(X_train[:64])
-dW1, db1, dW2, db2, dW3, db3 = backward(X_train[:64], Y_train[:64], a1, a2, a3)
+for epoch in range(epochs):
+    order = rng.permutation(60000)
 
-eps = 1e-5
-W1[406, 0] += eps
-up = loss(forward(X_train[:64])[2], Y_train[:64])
-W1[406, 0] -= 2 * eps
-down = loss(forward(X_train[:64])[2], Y_train[:64])
-W1[406, 0] += eps
+    for start in range(0, 60000, batch_size):
+        batch = order[start:start + batch_size]
+        x, Y = X_train[batch], Y_train[batch]
+        a1, a2, a3 = forward(x)
+        dW1, db1, dW2, db2, dW3, db3 = backward(x, Y, a1, a2, a3)
+        W1 -= learning_rate * dW1
+        b1 -= learning_rate * db1
+        W2 -= learning_rate * dW2
+        b2 -= learning_rate * db2
+        W3 -= learning_rate * dW3
+        b3 -= learning_rate * db3
+        
 
-print("backprop:", dW1[406, 0])
-print("nudged: ", (up-down) / (2 * eps))
+    _, _, test_out = forward(X_test)
+    guesses = np.argmax(test_out, axis = 1)
+    print("epoch", epoch, "accuracy:", np.mean(guesses == y_test))
 
-
-print("loss:", loss(a3, Y_train[:64]))
-
-# accuracy: test images vs test answers (testing on the training data can cause the model to memorize)
-_, _, test_out = forward(X_test)
-# takes the largest value in the 10 output neurons as its guess
-guesses = np.argmax(test_out, axis = 1)
-print ("accuracy:", np.mean(guesses == y_test))
-
-# takes the training data from picture 1 (0), reshapes it into a 28x28 grid, and draws it an an image on a gray colormap
-plt.imshow(X_train[0].reshape(28, 28), cmap="gray") 
-plt.title(y_train[0])
-
-# actually shows the image
-plt.show()
+np.savez("weights.npz", W1=W1, b1=b1, W2=W2, b2=b2, W3=W3, b3=b3)
